@@ -1,4 +1,8 @@
 <resources>
     <color name="ic_launcher_background">#FFC93C</color>
     <color name="window_bg">#FAF8FF</color>
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_fg">#1A1B20</color>
+    <color name="widget_sub">#44474F</color>
+    <color name="widget_over">#BA1A1A</color>
 </resources>

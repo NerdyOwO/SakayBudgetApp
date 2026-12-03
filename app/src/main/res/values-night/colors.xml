@@ -1,3 +1,7 @@
 <resources>
     <color name="window_bg">#121318</color>
+    <color name="widget_bg">#1E1F25</color>
+    <color name="widget_fg">#E3E2E9</color>
+    <color name="widget_sub">#C4C6D0</color>
+    <color name="widget_over">#FFB4AB</color>
 </resources>

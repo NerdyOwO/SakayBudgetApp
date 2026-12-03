@@ -20,6 +20,14 @@ Package: `com.sakaybudget.app`, minimum Android 8.0 (API 26), target API 34.
 ## Updating the app
 Replace `app/src/main/assets/index.html` with the new page, raise `versionCode` in `app/build.gradle`, and build again.
 
+## Looks (new in 1.8)
+Settings > Theme and colors > **Look** switches between **Signage** (bold condensed type, flat black and yellow), **Ticket** (paper, monospace, dotted lines, stamps) and **Classic** (the earlier Material design with the colour palettes). Signage is the default. The fonts are embedded, so everything works offline.
+
+## Native features (since 1.7)
+- **Daily reminder:** Settings > Fares and profile > Reminders. It posts a local notification ("Plan tomorrow's fare") at the time you pick, with no server. On Android 13 and newer the app asks for notification permission when you switch it on. Tapping the notification opens the Planner.
+- **Share plan:** the Planner's Share plan button sends the next seven days through any app (Messages, Viber, Messenger and so on).
+- **Home-screen widget:** long-press the home screen, choose Widgets, and add **Money left today**. It shows today's budget minus what you planned or spent. The app updates it whenever your numbers change, and the widget shows your full budget again on a new day until you open the app.
+
 ## Notes
 - This is a debug-signed APK, fine for your own phone. For the Play Store you need a release build signed with your own key.
 - The Android back button moves between tabs, and the status bar follows the theme you pick in Settings.

@@ -1,9 +1,12 @@
 package com.sakaybudget.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,10 +29,12 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private WebView web;
     private FrameLayout root;
+    private String pendingPage;   // a tab to open once the page has loaded (from a reminder or the widget)
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        pendingPage = getIntent().getStringExtra("page");
 
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
@@ -71,6 +76,11 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageFinished(WebView view, String url) {
+                openPendingPage();
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if (HOST.equals(uri.getHost())) return false;
@@ -88,8 +98,67 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Lets the page colour the status bar and navigation bar to match its theme. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        pendingPage = intent.getStringExtra("page");
+        openPendingPage();
+    }
+
+    /** Opens the tab named by a notification or widget tap, such as "plan" or "dashboard". */
+    private void openPendingPage() {
+        if (pendingPage == null || web == null) return;
+        String page = pendingPage.replaceAll("[^a-z]", "");
+        pendingPage = null;
+        if (page.isEmpty()) return;
+        web.evaluateJavascript("window.sbGo&&window.sbGo('" + page + "')", null);
+    }
+
+    /** Lets the page colour the bars, set reminders, share text and feed the home-screen widget. */
     private class Bridge {
+        @JavascriptInterface
+        public boolean hasNative() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void setReminder(boolean on, int hour, int minute, String title, String body) {
+            Reminders.save(getApplicationContext(), on, hour, minute, title, body);
+        }
+
+        @JavascriptInterface
+        public void requestNotifications() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (Build.VERSION.SDK_INT >= 33
+                            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 77);
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void share(final String text) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_TEXT, text);
+                    startActivity(Intent.createChooser(send, "SakayBudget"));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setWidgetData(String json) {
+            SakayWidget.save(getApplicationContext(), json);
+        }
+
         @JavascriptInterface
         public void setBars(final String hex, final boolean darkIcons) {
             runOnUiThread(new Runnable() {
