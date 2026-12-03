@@ -2,7 +2,7 @@
     <string name="app_name">SakayBudget</string>
     <string name="channel_name">Daily fare reminder</string>
     <string name="widget_name">Money left today</string>
-    <string name="widget_desc">Shows how much of today&apos;s fare budget is left.</string>
+    <string name="widget_desc">Shows how much of today's fare budget is left.</string>
     <string name="widget_open">Open the app</string>
     <string name="widget_placeholder">₱—</string>
 </resources>
