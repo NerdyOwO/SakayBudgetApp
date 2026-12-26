@@ -1,36 +1,21 @@
 package com.sakaybudget.app;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.widget.RemoteViews;
 
 import org.json.JSONObject;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
-
-/** Home-screen widget that shows how much of today's fare budget is left. */
+/** "Money left today": today's fare budget minus what you planned or spent. */
 public class SakayWidget extends AppWidgetProvider {
-    private static final String PREFS = "widget";
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) {
             manager.updateAppWidget(id, build(context));
         }
-    }
-
-    /** The page sends today's numbers as JSON each time they change. */
-    static void save(Context context, String json) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("json", json).apply();
-        refresh(context);
     }
 
     static void refresh(Context context) {
@@ -42,61 +27,52 @@ public class SakayWidget extends AppWidgetProvider {
         }
     }
 
-    private static String peso(double value) {
-        double abs = Math.abs(value);
-        if (abs == Math.rint(abs)) return String.format(Locale.US, "\u20B1%,.0f", abs);
-        return String.format(Locale.US, "\u20B1%,.2f", abs);
-    }
-
     private static RemoteViews build(Context context) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_sakay);
+        JSONObject data = Widgets.data(context);
+        boolean dark = Widgets.night(context);
+
+        int ink = Widgets.color(data, "ink", dark ? 0xFFE3E2E9 : 0xFF1A1B20);
+        int mute = Widgets.color(data, "mute", dark ? 0xFFC4C6D0 : 0xFF44474F);
+        int hl = Widgets.color(data, "hl", 0xFFFFC93C);
+        int onhl = Widgets.color(data, "onhl", 0xFF10243E);
+        int over = dark ? 0xFFFF8A80 : 0xFFBA1A1A;
 
         String left = "\u20B1\u2014";
         String label = context.getString(R.string.widget_open);
         String sub = "";
-        int color = context.getColor(R.color.widget_fg);
+        int leftColor = ink;
+        boolean tagalog = Widgets.tagalog(data);
 
-        try {
-            SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            String json = prefs.getString("json", null);
-            if (json != null) {
-                JSONObject o = new JSONObject(json);
-                boolean tagalog = "tl".equals(o.optString("ui", "en"));
-                String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-                double budget = o.optDouble("budget", 0);
-                double value = o.optDouble("left", budget);
-                boolean fresh = today.equals(o.optString("date", ""));
-                if (!fresh) {
-                    // The numbers are from an earlier day, so show the full budget until the app updates them.
-                    value = budget;
-                }
-                boolean over = value < 0;
-                left = (over ? "-" : "") + peso(value);
-                if (over) {
-                    label = tagalog ? "lampas ngayon" : "over today";
-                    color = context.getColor(R.color.widget_over);
-                } else {
-                    label = tagalog ? "natitira ngayon" : "left today";
-                }
-                if (budget > 0) {
-                    sub = tagalog ? "sa " + peso(budget) + " na badyet" : "of " + peso(budget) + " budget";
-                }
+        if (data != null) {
+            double budget = data.optDouble("budget", 0);
+            double value = data.optDouble("left", budget);
+            if (!Widgets.today().equals(data.optString("date", ""))) {
+                value = budget; // numbers are from an earlier day: show the full budget until the app updates them
             }
-        } catch (Exception ignored) {
-            // Keep the placeholder text if the saved numbers cannot be read.
+            boolean isOver = value < 0;
+            left = (isOver ? "-" : "") + Widgets.peso(value);
+            label = isOver ? (tagalog ? "lampas ngayon" : "over today") : (tagalog ? "natitira ngayon" : "left today");
+            if (isOver) leftColor = over;
+            if (budget > 0) {
+                sub = tagalog ? "sa " + Widgets.peso(budget) + " na badyet" : "of " + Widgets.peso(budget) + " budget";
+            }
         }
 
+        Widgets.paint(context, views, data);
         views.setTextViewText(R.id.w_left, left);
-        views.setTextColor(R.id.w_left, color);
+        views.setTextColor(R.id.w_left, leftColor);
         views.setTextViewText(R.id.w_label, label);
+        views.setTextColor(R.id.w_label, ink);
         views.setTextViewText(R.id.w_sub, sub);
+        views.setTextColor(R.id.w_sub, mute);
+        views.setTextColor(R.id.w_title, mute);
+        views.setTextViewText(R.id.w_btn, tagalog ? "+ PAMASAHE" : "+ FARE");
+        views.setTextColor(R.id.w_btn, onhl);
+        views.setInt(R.id.w_btn, "setBackgroundColor", hl);
 
-        Intent open = new Intent(context, MainActivity.class);
-        open.putExtra("page", "dashboard");
-        open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent tap = PendingIntent.getActivity(context, 4104, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.w_root, tap);
+        views.setOnClickPendingIntent(R.id.w_root, Widgets.open(context, "dashboard", 4104));
+        views.setOnClickPendingIntent(R.id.w_btn, Widgets.open(context, "calc", 4105));
         return views;
     }
 }

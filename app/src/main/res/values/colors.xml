@@ -5,4 +5,8 @@
     <color name="widget_fg">#1A1B20</color>
     <color name="widget_sub">#44474F</color>
     <color name="widget_over">#BA1A1A</color>
+    <color name="ic_bg_night">#10243E</color>
+    <color name="ic_bg_paper">#F6F1E3</color>
+    <color name="ic_bg_teal">#0F7B7B</color>
+    <color name="ic_bg_sunset">#E8602C</color>
 </resources>

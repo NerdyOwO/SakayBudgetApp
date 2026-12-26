@@ -2,12 +2,17 @@ package com.sakaybudget.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
+import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -20,6 +25,13 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.ArrayList;
+
+import androidx.core.content.FileProvider;
 import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewFeature;
@@ -27,6 +39,7 @@ import androidx.webkit.WebViewFeature;
 public class MainActivity extends Activity {
 
     private static final String HOST = "appassets.androidplatform.net";
+    private static final int VOICE_REQ = 91;
     private WebView web;
     private FrameLayout root;
     private String pendingPage;   // a tab to open once the page has loaded (from a reminder or the widget)
@@ -98,6 +111,18 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == VOICE_REQ && resultCode == RESULT_OK && data != null) {
+            ArrayList<String> words = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (words != null && !words.isEmpty()) {
+                web.evaluateJavascript("window.sbVoice&&window.sbVoice(" + JSONObject.quote(words.get(0)) + ")", null);
+            }
+        }
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -154,9 +179,98 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Opens the phone's speech recogniser and sends the words back to the page. */
+        @JavascriptInterface
+        public void startVoice(final String lang) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                    intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+                    try {
+                        MainActivity.this.startActivityForResult(intent, VOICE_REQ);
+                    } catch (ActivityNotFoundException e) {
+                        web.evaluateJavascript("window.sbVoiceErr&&window.sbVoiceErr()", null);
+                    }
+                }
+            });
+        }
+
+        /** Shares a picture card (a base64 PNG) through the system share sheet. */
+        @JavascriptInterface
+        public void shareImage(final String base64) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                        File dir = new File(getCacheDir(), "shared");
+                        dir.mkdirs();
+                        File file = new File(dir, "sakaybudget.png");
+                        FileOutputStream out = new FileOutputStream(file);
+                        out.write(bytes);
+                        out.close();
+                        Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", file);
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("image/png");
+                        send.putExtra(Intent.EXTRA_STREAM, uri);
+                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(send, "SakayBudget"));
+                    } catch (Exception ignored) {
+                        // sharing is best effort
+                    }
+                }
+            });
+        }
+
+        /** Switches the launcher icon: sunny, night, paper, teal or sunset. */
+        @JavascriptInterface
+        public void setIcon(String name) {
+            String[] names = {"Sunny", "Night", "Paper", "Teal", "Sunset"};
+            String want = "Sunny";
+            if (name != null && name.length() > 1) {
+                String cap = name.substring(0, 1).toUpperCase() + name.substring(1).toLowerCase();
+                for (String n : names) {
+                    if (n.equals(cap)) want = cap;
+                }
+            }
+            PackageManager pm = getPackageManager();
+            // enable the new entry first so the app never has zero launcher icons
+            pm.setComponentEnabledSetting(new ComponentName(getPackageName(), getPackageName() + ".Icon" + want),
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+            for (String n : names) {
+                if (!n.equals(want)) {
+                    pm.setComponentEnabledSetting(new ComponentName(getPackageName(), getPackageName() + ".Icon" + n),
+                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public boolean widgetsSupported() {
+            return AppWidgetManager.getInstance(getApplicationContext()).isRequestPinAppWidgetSupported();
+        }
+
+        /** Asks the launcher to pin a SakayBudget widget to the home screen ("left" or "week"). */
+        @JavascriptInterface
+        public void pinWidget(final String kind) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    AppWidgetManager manager = AppWidgetManager.getInstance(getApplicationContext());
+                    if (manager.isRequestPinAppWidgetSupported()) {
+                        Class<?> type = "week".equals(kind) ? SakayWeekWidget.class : SakayWidget.class;
+                        manager.requestPinAppWidget(new ComponentName(MainActivity.this, type), null, null);
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public void setWidgetData(String json) {
-            SakayWidget.save(getApplicationContext(), json);
+            Widgets.save(getApplicationContext(), json);
         }
 
         @JavascriptInterface

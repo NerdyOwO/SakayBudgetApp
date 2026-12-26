@@ -9,6 +9,6 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         Reminders.schedule(context);
-        SakayWidget.refresh(context);
+        Widgets.refreshAll(context);
     }
 }
